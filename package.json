@@ -1,0 +1,28 @@
+{
+  "name": "connect-ccp-custom-agent-email-customization",
+  "version": "1.0.0",
+  "description": "Amazon Connect CCP page for handling email contacts with a customized reply editor",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev:server": "node server/index.js",
+    "dev:client": "vite",
+    "dev": "concurrently -n server,client -c blue,green \"npm run dev:server\" \"npm run dev:client\"",
+    "build": "vite build",
+    "start": "NODE_ENV=production node server/index.js",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@amazon-connect/core": "^1.0.13",
+    "@amazon-connect/email": "^1.0.13",
+    "@aws-sdk/client-connect": "^3.700.0",
+    "@aws-sdk/client-dynamodb": "^3.700.0",
+    "@aws-sdk/lib-dynamodb": "^3.700.0",
+    "dotenv": "^16.4.5",
+    "express": "^4.21.2"
+  },
+  "devDependencies": {
+    "concurrently": "^9.1.2",
+    "vite": "^7.0.0"
+  }
+}

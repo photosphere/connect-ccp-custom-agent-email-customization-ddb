@@ -1,0 +1,13 @@
+{
+  "name": "connect-email-stream-ingest",
+  "version": "1.0.0",
+  "description": "Lambda that ingests Amazon Connect EMAIL contact events into DynamoDB for fast Unread/Read list loading",
+  "type": "module",
+  "main": "index.mjs",
+  "private": true,
+  "dependencies": {
+    "@aws-sdk/client-connect": "^3.700.0",
+    "@aws-sdk/client-dynamodb": "^3.700.0",
+    "@aws-sdk/lib-dynamodb": "^3.700.0"
+  }
+}

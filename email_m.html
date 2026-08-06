@@ -1,0 +1,264 @@
+<!DOCTYPE html>
+<html>
+  <head>
+    <meta charset="UTF-8" />
+    <title>Amazon Connect Email - Mailbox Plus</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/amazon-connect-streams@2.18.3/release/connect-streams.js"></script>
+    <!-- Quill：轻量级开源富文本编辑器（输出 HTML），用于邮件正文编辑 -->
+    <link
+      href="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.snow.css"
+      rel="stylesheet"
+    />
+    <script src="https://cdn.jsdelivr.net/npm/quill@2.0.3/dist/quill.js"></script>
+    <style>
+      /* CCP 初始化时保持在 DOM 中但对用户不可见（离屏）。
+         本页面中 CCP 仅用于顶部电话 / Chat 浮层，邮件回复不再使用 CCP。 */
+      #ccpHost.ccp-hidden {
+        position: absolute;
+        left: -10000px;
+        top: 0;
+        width: 420px;
+        height: 600px;
+        overflow: hidden;
+      }
+
+      /* 浮动模式（电话 / Chat 渠道）：CCP 以浮层形式出现。 */
+      #ccpHost.ccp-float {
+        position: fixed;
+        top: 4.5rem;
+        right: 1.5rem;
+        left: auto;
+        width: 420px;
+        height: 620px;
+        z-index: 50;
+        border: 1px solid #e5e7eb;
+        border-radius: 0.75rem;
+        box-shadow: 0 12px 40px rgba(0, 0, 0, 0.28);
+        overflow: hidden;
+      }
+
+      #ccpHost.ccp-float #ccpDragHandle {
+        cursor: move;
+      }
+
+      /* Quill 编辑器高度 */
+      #replyEditor {
+        min-height: 180px;
+        font-size: 0.875rem;
+      }
+      .ql-container {
+        border-bottom-left-radius: 0.5rem;
+        border-bottom-right-radius: 0.5rem;
+      }
+    </style>
+  </head>
+
+  <body class="bg-gray-50">
+    <!-- 顶部标题栏 -->
+    <div
+      class="h-14 bg-gradient-to-r from-blue-600 to-blue-700 border-b border-blue-800 flex items-center justify-between px-6"
+    >
+      <h1 class="text-xl font-bold text-white">Amazon Connect Email</h1>
+      <div class="flex items-center gap-3">
+        <!-- Amazon Connect logo：点击以浮层方式打开 CCP，处理实时电话 / Chat 渠道 -->
+        <button
+          id="ccpLogoBtn"
+          onclick="toggleCcpFloat()"
+          title="Amazon Connect CCP（电话 / Chat）"
+          class="flex items-center justify-center w-9 h-9 bg-white/20 text-white rounded-lg hover:bg-white/30 transition"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            class="w-5 h-5"
+          >
+            <path d="M4 14v-2a8 8 0 0 1 16 0v2" />
+            <path
+              d="M20 14h-1.5a1.5 1.5 0 0 0-1.5 1.5v2A1.5 1.5 0 0 0 18.5 19H19a1 1 0 0 0 1-1v-4z"
+            />
+            <path
+              d="M4 14h1.5A1.5 1.5 0 0 1 7 15.5v2A1.5 1.5 0 0 1 5.5 19H5a1 1 0 0 1-1-1v-4z"
+            />
+            <path d="M12 19v1a2 2 0 0 1-2 2H9" />
+          </svg>
+        </button>
+        <span id="agentStatus" class="text-xs text-white/80">CCP 初始化中...</span>
+        <!-- CCP 座席状态下拉框 -->
+        <div class="hidden items-center gap-1.5" id="agentStateWrap">
+          <span
+            id="agentStateDot"
+            class="w-2 h-2 rounded-full bg-gray-300"
+            title="座席状态"
+          ></span>
+          <select
+            id="agentStateSelect"
+            title="切换座席状态"
+            class="text-xs text-gray-800 bg-white border border-white/40 rounded-lg pl-2 pr-6 py-1 focus:outline-none focus:ring-2 focus:ring-white/50 cursor-pointer"
+          ></select>
+        </div>
+        <!-- CCP 登录 / 退出 -->
+        <button
+          id="ccpAuthBtn"
+          onclick="ccpAuth()"
+          class="px-3 py-1.5 text-sm bg-white/20 text-white rounded-lg hover:bg-white/30 transition"
+        >
+          登录
+        </button>
+        <button
+          class="px-3 py-1.5 text-sm bg-white/20 text-white rounded-lg hover:bg-white/30 transition"
+          id="logContainer-btn"
+          onclick="showLog()"
+        >
+          日志
+        </button>
+      </div>
+    </div>
+
+    <!-- 两列布局：左 Email Contact / 右 Email Information -->
+    <div id="split" class="flex" style="height: calc(100vh - 3.5rem)">
+      <!-- 左列：Email Contact -->
+      <div id="leftCol" class="flex flex-col overflow-hidden bg-white" style="width: 30%">
+        <div class="px-4 py-3 border-b border-gray-200 flex-shrink-0">
+          <h2 class="text-base font-bold text-gray-800">Email Contact</h2>
+        </div>
+
+        <!-- Tab 栏 -->
+        <div class="flex items-end gap-1 px-3 pt-2 border-b border-gray-200 flex-shrink-0">
+          <button
+            id="tabUnread"
+            onclick="switchTab('unread')"
+            class="tab-btn px-4 py-2 text-sm font-medium border-b-2 border-transparent -mb-px transition"
+          >
+            Unread
+            <span
+              id="unreadCount"
+              class="ml-1 px-2 py-0.5 text-xs bg-blue-100 text-blue-700 rounded-full"
+              >0</span
+            >
+          </button>
+          <button
+            id="tabRead"
+            onclick="switchTab('read')"
+            class="tab-btn px-4 py-2 text-sm font-medium border-b-2 border-transparent -mb-px transition"
+          >
+            Read
+            <span
+              id="readCount"
+              class="ml-1 px-2 py-0.5 text-xs bg-blue-100 text-blue-700 rounded-full"
+              >0</span
+            >
+          </button>
+        </div>
+
+        <!-- Unread 视图 -->
+        <div id="unreadView" class="flex-1 flex flex-col overflow-hidden min-h-0">
+          <div class="px-3 py-2 border-b border-gray-100 flex items-center justify-between flex-shrink-0">
+            <span class="text-xs text-gray-500">未读邮件（状态 EmailStatus=Unread，滚动到底部自动加载更多）</span>
+            <button
+              onclick="loadUnread()"
+              class="px-2.5 py-1 text-xs bg-blue-500 hover:bg-blue-600 text-white rounded-lg font-medium transition"
+            >
+              刷新
+            </button>
+          </div>
+          <div id="unreadList" class="flex-1 overflow-auto p-3 space-y-2 min-h-0">
+            <div class="text-center text-gray-400 text-sm py-6">无</div>
+          </div>
+        </div>
+
+        <!-- Read 视图：去掉日期查询条与分页，直接加载最新历史邮件并支持滚动加载 -->
+        <div id="readView" class="hidden flex-1 flex-col overflow-hidden min-h-0">
+          <div class="px-3 py-2 border-b border-gray-100 flex items-center justify-between flex-shrink-0">
+            <span class="text-xs text-gray-500">历史邮件（滚动到底部自动加载更多）</span>
+            <button
+              onclick="reloadRead()"
+              class="px-2.5 py-1 text-xs bg-blue-500 hover:bg-blue-600 text-white rounded-lg font-medium transition"
+            >
+              刷新
+            </button>
+          </div>
+          <div id="readList" class="flex-1 overflow-auto p-3 space-y-2 min-h-0">
+            <div class="text-center text-gray-400 text-sm py-6">加载中...</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 拖拽分隔符 -->
+      <div
+        id="colResizer"
+        class="w-1.5 bg-gray-200 hover:bg-blue-400 cursor-col-resize flex-shrink-0 transition-colors"
+        title="拖动调整左右比例"
+      ></div>
+
+      <!-- 右列：Email Information -->
+      <div id="rightCol" class="flex-1 flex flex-col overflow-hidden min-w-0">
+        <div class="px-4 py-3 border-b border-gray-200 flex-shrink-0 bg-white">
+          <h2 class="text-base font-bold text-gray-800">Email Information</h2>
+        </div>
+
+        <div class="flex-1 flex overflow-hidden min-h-0">
+          <!-- 邮件内容 + 定制化回复区 -->
+          <div id="emailInfo" class="flex-1 overflow-auto p-4 min-w-0">
+            <div class="text-center text-gray-400 py-16">
+              从左侧选择一个 Email Contact 查看详情并回复。
+            </div>
+          </div>
+
+          <!-- CCP 面板（仅用于顶部电话 / Chat 浮层；默认离屏隐藏） -->
+          <div
+            id="ccpHost"
+            class="ccp-hidden flex-col border-l border-gray-200 bg-white flex-shrink-0"
+            style="width: 420px"
+          >
+            <div
+              id="ccpDragHandle"
+              class="px-3 py-2 border-b border-gray-200 bg-gray-50 flex items-center justify-between flex-shrink-0"
+            >
+              <span id="ccpTitle" class="text-sm font-semibold text-gray-700"
+                >CCP</span
+              >
+              <button
+                onclick="hideCcp()"
+                class="px-2 py-1 text-sm text-gray-500 hover:text-gray-800"
+              >
+                ✕
+              </button>
+            </div>
+            <div id="container-div" class="flex-1 min-h-0"></div>
+          </div>
+        </div>
+
+        <!-- 日志容器 -->
+        <div
+          id="logContainer"
+          class="hidden border-t border-gray-200 p-3 bg-gray-50 flex-shrink-0"
+        >
+          <div class="flex justify-between items-center mb-2">
+            <span class="text-xs text-gray-500 font-medium">系统日志</span>
+            <button
+              class="px-2 py-1 text-xs bg-gray-200 hover:bg-gray-300 rounded transition"
+              onclick="clearOutput()"
+            >
+              清除
+            </button>
+          </div>
+          <textarea
+            id="logDisplay"
+            readonly
+            class="w-full h-32 text-xs border border-gray-300 rounded p-2 resize-none font-mono bg-white"
+          ></textarea>
+        </div>
+      </div>
+    </div>
+
+    <textarea id="message" style="display: none"></textarea>
+
+    <script type="module" src="/src/main_m_plus.js"></script>
+  </body>
+</html>
